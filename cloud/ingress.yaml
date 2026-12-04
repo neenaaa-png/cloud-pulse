@@ -1,0 +1,19 @@
+# Exposes CloudPulse on port 80 using Traefik, which K3s installs by default.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: cloudpulse-ingress
+  labels:
+    app: cloudpulse
+spec:
+  ingressClassName: traefik
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: cloudpulse-service
+                port:
+                  number: 8000

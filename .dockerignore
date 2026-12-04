@@ -1,0 +1,15 @@
+venv/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.git/
+.github/
+k8s/
+monitoring/
+cloud/
+scripts/
+docs/
+tests/
+*.md
+.env

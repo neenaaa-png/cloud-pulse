@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CloudPulse</title>
+  <style>
+    body { font-family: system-ui, Segoe UI, sans-serif; margin: 0; background: #0f172a; color: #e2e8f0; }
+    main { max-width: 860px; margin: 0 auto; padding: 32px 20px; }
+    h1 { margin: 0 0 4px; } .sub { color: #94a3b8; margin: 0 0 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; }
+    .card { background: #1e293b; border-radius: 10px; padding: 16px; }
+    .label { color: #94a3b8; font-size: 13px; } .value { font-size: 28px; font-weight: 600; margin-top: 6px; }
+    .ok { color: #4ade80; } .bad { color: #f87171; }
+    a { color: #60a5fa; } ul { line-height: 1.8; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>CloudPulse</h1>
+  <p class="sub">Automated deployment and infrastructure health monitoring</p>
+  <div class="grid">
+    <div class="card"><div class="label">Health</div><div class="value" id="health">…</div></div>
+    <div class="card"><div class="label">CPU</div><div class="value" id="cpu">…</div></div>
+    <div class="card"><div class="label">Memory</div><div class="value" id="mem">…</div></div>
+    <div class="card"><div class="label">Uptime</div><div class="value" id="up">…</div></div>
+    <div class="card"><div class="label">Version</div><div class="value" id="ver">…</div></div>
+    <div class="card"><div class="label">Served by pod</div><div class="value" id="pod" style="font-size:16px">…</div></div>
+  </div>
+  <h3>Endpoints</h3>
+  <ul>
+    <li><a href="/health">/health</a> health check used by Kubernetes probes</li>
+    <li><a href="/api/status">/api/status</a> CPU, memory and uptime</li>
+    <li><a href="/api/hello">/api/hello</a> sample API call</li>
+    <li><a href="/metrics">/metrics</a> Prometheus metrics</li>
+    <li><a href="/docs">/docs</a> interactive API documentation</li>
+  </ul>
+</main>
+<script>
+  async function refresh() {
+    try {
+      const h = await (await fetch('/health')).json();
+      const s = await (await fetch('/api/status')).json();
+      const el = document.getElementById('health');
+      el.textContent = h.status; el.className = 'value ok';
+      document.getElementById('cpu').textContent = s.cpu_usage.toFixed(1) + '%';
+      document.getElementById('mem').textContent = s.memory_usage.toFixed(1) + '%';
+      document.getElementById('up').textContent = Math.round(s.uptime) + 's';
+      document.getElementById('ver').textContent = s.version;
+      document.getElementById('pod').textContent = s.pod;
+    } catch (e) {
+      const el = document.getElementById('health');
+      el.textContent = 'down'; el.className = 'value bad';
+    }
+  }
+  refresh(); setInterval(refresh, 3000);
+</script>
+</body>
+</html>

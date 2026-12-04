@@ -1,0 +1,55 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudpulse
+  labels:
+    app: cloudpulse
+spec:
+  # 1 replica keeps an 8 GB laptop comfortable. For the demo you can run:
+  #   kubectl scale deployment cloudpulse --replicas=2
+  replicas: 1
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: cloudpulse
+  template:
+    metadata:
+      labels:
+        app: cloudpulse
+    spec:
+      containers:
+        - name: cloudpulse
+          # Replace YOUR_DOCKERHUB_USERNAME with your Docker Hub username.
+          # (scripts/deploy-local.ps1 can do this for you.)
+          image: YOUR_DOCKERHUB_USERNAME/cloudpulse:latest
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: cloudpulse-config
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 15

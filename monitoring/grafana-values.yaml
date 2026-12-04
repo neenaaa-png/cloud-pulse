@@ -1,0 +1,39 @@
+# Helm values for the grafana/grafana chart.
+#   helm install grafana grafana-community/grafana -f monitoring/grafana-values.yaml `
+#     --set-file dashboards.default.cloudpulse.json=monitoring/grafana/cloudpulse-dashboard.json
+
+persistence:
+  enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 256Mi
+
+# Prometheus is added automatically, so no manual "Add data source" step.
+datasources:
+  datasources.yaml:
+    apiVersion: 1
+    datasources:
+      - name: Prometheus
+        uid: prometheus
+        type: prometheus
+        access: proxy
+        url: http://prometheus-server.default.svc.cluster.local
+        isDefault: true
+
+# Load the CloudPulse dashboard from the file passed with --set-file.
+dashboardProviders:
+  dashboardproviders.yaml:
+    apiVersion: 1
+    providers:
+      - name: default
+        orgId: 1
+        folder: CloudPulse
+        type: file
+        disableDeletion: false
+        editable: true
+        options:
+          path: /var/lib/grafana/dashboards/default

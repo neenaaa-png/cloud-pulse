@@ -1,0 +1,87 @@
+name: CloudPulse CI/CD
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: python -m pytest -v
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (pull requests only, not pushed)
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          tags: cloudpulse:pr-${{ github.event.number }}
+
+      - name: Login to Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push image
+        if: github.event_name != 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/cloudpulse:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/cloudpulse:${{ github.sha }}
+
+  # Runs only after you set the repository VARIABLE DEPLOY_ENABLED=true and the
+  # SECRET KUBECONFIG_B64 (see docs/CLOUD_EC2_K3S.md). Until then it is skipped.
+  deploy:
+    needs: test-and-build
+    if: github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+
+      - name: Configure Kubernetes access
+        run: |
+          mkdir -p ~/.kube
+          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
+          chmod 600 ~/.kube/config
+
+      - name: Deploy the image built from this commit
+        env:
+          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cloudpulse:${{ github.sha }}
+        run: |
+          kubectl set image deployment/cloudpulse cloudpulse="$IMAGE"
+          kubectl rollout status deployment/cloudpulse --timeout=180s
+
+      - name: Show running pods
+        if: always()
+        run: kubectl get pods -l app=cloudpulse -o wide

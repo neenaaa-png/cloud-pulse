@@ -1,0 +1,57 @@
+# Helm values for the prometheus-community/prometheus chart.
+#   helm install prometheus prometheus-community/prometheus -f monitoring/prometheus-values.yaml
+# Kept small for an 8 GB laptop.
+
+alertmanager:
+  enabled: false
+
+prometheus-pushgateway:
+  enabled: false
+
+# Node exporter = node (VM / laptop) CPU, memory and disk metrics. Small, keep it.
+prometheus-node-exporter:
+  enabled: true
+
+# kube-state-metrics = Kubernetes object state (desired vs ready replicas, restarts).
+kube-state-metrics:
+  enabled: true
+
+# Prometheus needs to read the Kubernetes API to discover pods/endpoints.
+rbac:
+  create: true
+serviceAccounts:
+  server:
+    create: true
+
+server:
+  persistentVolume:
+    enabled: false
+  retention: 2d
+  global:
+    scrape_interval: 15s
+    evaluation_interval: 15s
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 768Mi
+
+# The chart already scrapes the Kubernetes API, nodes and cAdvisor (container
+# CPU/memory). This adds the CloudPulse application job.
+extraScrapeConfigs: |
+  - job_name: cloudpulse
+    metrics_path: /metrics
+    scrape_interval: 15s
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names: [default]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_name]
+        action: keep
+        regex: cloudpulse-service
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod

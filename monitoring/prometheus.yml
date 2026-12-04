@@ -1,0 +1,21 @@
+# The CloudPulse scrape job on its own, for reference and for running
+# Prometheus outside Kubernetes. Inside Kubernetes, Helm uses
+# monitoring/prometheus-values.yaml, which contains this same job.
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: cloudpulse
+    metrics_path: /metrics
+    kubernetes_sd_configs:
+      - role: endpoints
+        namespaces:
+          names: [default]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_service_name]
+        action: keep
+        regex: cloudpulse-service
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod

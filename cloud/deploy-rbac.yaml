@@ -1,0 +1,48 @@
+# A limited identity for GitHub Actions. It can update the cloudpulse
+# Deployment in the default namespace and watch the rollout, nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: cloudpulse-deployer
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: cloudpulse-deployer
+  namespace: default
+rules:
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    resourceNames: ["cloudpulse"]
+    verbs: ["get", "patch", "update"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets"]
+    verbs: ["list", "watch", "get"]
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: cloudpulse-deployer
+  namespace: default
+subjects:
+  - kind: ServiceAccount
+    name: cloudpulse-deployer
+    namespace: default
+roleRef:
+  kind: Role
+  name: cloudpulse-deployer
+  apiGroup: rbac.authorization.k8s.io
+---
+# Long-lived token for the service account (delete this Secret to revoke it)
+apiVersion: v1
+kind: Secret
+metadata:
+  name: cloudpulse-deployer-token
+  namespace: default
+  annotations:
+    kubernetes.io/service-account.name: cloudpulse-deployer
+type: kubernetes.io/service-account-token
