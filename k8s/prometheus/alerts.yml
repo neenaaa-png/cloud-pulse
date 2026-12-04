@@ -1,0 +1,35 @@
+groups:
+  - name: cloudpulse-alerts
+    rules:
+      - alert: CloudPulseDown
+        expr: sum(up{job="cloudpulse"}) < 1
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "No healthy CloudPulse pods detected"
+          description: "Prometheus cannot scrape any CloudPulse pod in namespace demo."
+
+      - alert: HighServerErrorRate
+        expr: |
+          sum(rate(cloudpulse_requests_total{job="cloudpulse",status=~"5.."}[5m]))
+          / clamp_min(sum(rate(cloudpulse_requests_total{job="cloudpulse"}[5m])), 1e-9) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CloudPulse 5xx error ratio above 5%"
+          description: "More than 5% of CloudPulse HTTP requests returned 5xx in the last 5 minutes."
+
+      - alert: HighLatencyP95
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(cloudpulse_request_latency_seconds_bucket{job="cloudpulse"}[5m]))
+          ) > 0.5
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CloudPulse p95 latency above 0.5s"
+          description: "The 95th percentile HTTP request latency exceeded 500ms over 5 minutes."

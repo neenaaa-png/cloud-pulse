@@ -8,7 +8,10 @@ client = TestClient(app)
 def test_home():
     response = client.get("/")
     assert response.status_code == 200
-    assert response.json()["application"] == "CloudPulse"
+    body = response.json()
+    assert body["application"] == "CloudPulse"
+    assert "message" in body
+    assert "version" in body
 
 
 def test_health():

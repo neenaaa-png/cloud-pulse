@@ -1,9 +1,0 @@
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: cloudpulse-config
-  labels:
-    app: cloudpulse
-data:
-  APP_ENV: "kubernetes"
-  METRICS_COLLECT_INTERVAL: "5"
