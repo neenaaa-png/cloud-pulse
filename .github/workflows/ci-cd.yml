@@ -2,13 +2,11 @@ name: CloudPulse CI/CD
 
 on:
   push:
-    branches: [main]
-  pull_request:
-    branches: [main]
+    branches: [master]
   workflow_dispatch:
 
 jobs:
-  test-and-build:
+  test:
     runs-on: ubuntu-latest
 
     steps:
@@ -24,64 +22,81 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run tests
+      - name: Run unit tests
         run: python -m pytest -v
+
+      - name: Build Docker image
+        run: docker build -t cloudpulse:test .
+
+      - name: Run container and smoke-test /health
+        run: |
+          docker run -d --name cloudpulse-smoke -p 8000:8000 -e APP_VERSION=ci-smoke cloudpulse:test
+          trap 'docker logs cloudpulse-smoke || true; docker rm -f cloudpulse-smoke || true' EXIT
+          for i in $(seq 1 15); do
+            if curl -fsS --max-time 3 http://localhost:8000/health; then
+              echo ""
+              echo "Smoke test passed on attempt $i"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "Smoke test timed out"
+          exit 1
+
+  publish:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Build image (pull requests only, not pushed)
-        if: github.event_name == 'pull_request'
-        uses: docker/build-push-action@v6
-        with:
-          context: .
-          push: false
-          tags: cloudpulse:pr-${{ github.event.number }}
-
-      - name: Login to Docker Hub
-        if: github.event_name != 'pull_request'
+      - name: Log in to Docker Hub
         uses: docker/login-action@v3
         with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Build and push image
-        if: github.event_name != 'pull_request'
         uses: docker/build-push-action@v6
         with:
           context: .
           push: true
           tags: |
-            ${{ secrets.DOCKERHUB_USERNAME }}/cloudpulse:latest
-            ${{ secrets.DOCKERHUB_USERNAME }}/cloudpulse:${{ github.sha }}
+            ${{ vars.DOCKERHUB_USERNAME }}/cloudpulse:${{ github.sha }}
+            ${{ vars.DOCKERHUB_USERNAME }}/cloudpulse:latest
 
-  # Runs only after you set the repository VARIABLE DEPLOY_ENABLED=true and the
-  # SECRET KUBECONFIG_B64 (see docs/CLOUD_EC2_K3S.md). Until then it is skipped.
-  deploy:
-    needs: test-and-build
-    if: github.event_name != 'pull_request' && vars.DEPLOY_ENABLED == 'true'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Install kubectl
-        uses: azure/setup-kubectl@v4
-
-      - name: Configure Kubernetes access
-        run: |
-          mkdir -p ~/.kube
-          echo "${{ secrets.KUBECONFIG_B64 }}" | base64 -d > ~/.kube/config
-          chmod 600 ~/.kube/config
-
-      - name: Deploy the image built from this commit
+      - name: Update k8s/kustomization.yaml image tag
         env:
-          IMAGE: ${{ secrets.DOCKERHUB_USERNAME }}/cloudpulse:${{ github.sha }}
+          IMAGE_NAME: ${{ vars.DOCKERHUB_USERNAME }}/cloudpulse
+          IMAGE_TAG: ${{ github.sha }}
         run: |
-          kubectl set image deployment/cloudpulse cloudpulse="$IMAGE"
-          kubectl rollout status deployment/cloudpulse --timeout=180s
+          python3 - <<'EOF'
+          import os, re
+          path = "k8s/kustomization.yaml"
+          text = open(path, "r", encoding="utf-8").read()
+          text = re.sub(r"(newName:\s*).*", rf"\g<1>{os.environ['IMAGE_NAME']}", text)
+          text = re.sub(r"(newTag:\s*).*", rf"\g<1>{os.environ['IMAGE_TAG']}", text)
+          open(path, "w", encoding="utf-8").write(text)
+          EOF
+          git diff k8s/kustomization.yaml
 
-      - name: Show running pods
-        if: always()
-        run: kubectl get pods -l app=cloudpulse -o wide
+      - name: Commit updated manifest back to master
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add k8s/kustomization.yaml
+          if git diff --cached --quiet; then
+            echo "No changes to kustomization.yaml"
+            exit 0
+          fi
+          git commit -m "chore: update image tag to ${{ github.sha }} [skip ci]"
+          git pull --rebase origin master
+          git push origin HEAD:master

@@ -73,6 +73,7 @@ async def monitor_requests(request: Request, call_next):
 def home():
     return {
         "application": "CloudPulse",
+        "message": "CloudPulse is running",
         "status": "running",
         "version": APP_VERSION,
         "environment": ENVIRONMENT,
