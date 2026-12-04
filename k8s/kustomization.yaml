@@ -29,5 +29,5 @@ configMapGenerator:
 
 images:
   - name: cloudpulse
-    newName: neenaaa-png/cloudpulse
-    newTag: latest
+    newName: annieneena03/cloudpulse
+    newTag: 67e74cdafab183278ac015eb97f4efa809a08be0
